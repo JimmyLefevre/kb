@@ -21182,9 +21182,10 @@ static kbts__hangul_syllable_info kbts__HangulSyllableInfo(kbts_u32 Codepoint)
   {
     Result.Type = KBTS__HANGUL_SYLLABLE_TYPE_L;
   }
-  else if((Codepoint == 0xAC00) && (Codepoint <= 0xD7A3))
+  else if((Codepoint >= 0xAC00) && (Codepoint <= 0xD7A3))
   {
     Result.Type = KBTS__HANGUL_SYLLABLE_TYPE_LVT;
+    Result.Composable = 1;
 
     if(!((Codepoint - 0xAC00) % 28))
     {
@@ -22613,6 +22614,7 @@ static void kbts__ExecuteOp(kbts_shape_scratchpad *Scratchpad, kbts_glyph_storag
         if(L)
         {
           kbts__hangul_syllable_info VInfo = KBTS__ZERO;
+          if(LInfo.Type >= KBTS__HANGUL_SYLLABLE_TYPE_LV) VInfo.Composable = 1;
 
           if(!V && kbts__GlyphIsValid(Storage, Next))
           {
@@ -22631,6 +22633,7 @@ static void kbts__ExecuteOp(kbts_shape_scratchpad *Scratchpad, kbts_glyph_storag
           if(V)
           {
             kbts__hangul_syllable_info TInfo = KBTS__ZERO;
+            if(LInfo.Type == KBTS__HANGUL_SYLLABLE_TYPE_LVT) TInfo.Composable = 1;
 
             if(!T && kbts__GlyphIsValid(Storage, Next))
             {
