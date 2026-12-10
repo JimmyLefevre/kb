@@ -23595,8 +23595,9 @@ static kbts_glyph *kbts__BeginCluster(kbts_shape_scratchpad *Scratchpad, kbts_gl
           break;
 
         case KBTS__REPH_ENCODING_IMPLICIT:
-          if((ScanGlyphIndex >= 2) &&
-             (Second->SyllabicClass == KBTS_INDIC_SYLLABIC_CLASS_HALANT))
+          if((ScanGlyphIndex >= 3) &&
+             (Second->SyllabicClass == KBTS_INDIC_SYLLABIC_CLASS_HALANT) &&
+             !KBTS__IN_SET(Third->SyllabicClass, KBTS__SET32((KBTS_INDIC_SYLLABIC_CLASS_ZWJ)(KBTS_INDIC_SYLLABIC_CLASS_ZWNJ))))
           {
             kbts_glyph Scratch[2];
             Scratch[0] = *FirstGlyphs[0];
