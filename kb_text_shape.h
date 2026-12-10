@@ -25632,6 +25632,7 @@ static kbts_shape_config *kbts__PlaceShapeConfig(kbts_font *Font, kbts_script Sc
     }
 
     Config.OffsetToFeatureStageFirstLookupIndices = KBTS__POINTER_DIFF32(FeatureStageFirstLookupIndices, Result);
+    kbts__MurmurAbsorb(&Murmur, (kbts_u32)Script);
     Config.Uid.Data[0] = kbts__MurmurFinalize(&Murmur);
 
     if(Memory)
