@@ -24090,9 +24090,13 @@ static kbts_glyph *kbts__BeginCluster(kbts_shape_scratchpad *Scratchpad, kbts_gl
       {
         if(Glyph->UseClass < KBTS_USE_SYLLABIC_CLASS_COUNT)
         {
-          State = kbts_UseTransition[Glyph->UseClass][State];
-          // @Incomplete: Remove this!!!
-          State -= 1;
+          if((Glyph->Codepoint != 0x200D) &&
+             ((Glyph->UnicodeFlags & (KBTS_UNICODE_FLAG_DEFAULT_IGNORABLE | KBTS_UNICODE_FLAG_NON_SPACING_MARK)) != (KBTS_UNICODE_FLAG_DEFAULT_IGNORABLE | KBTS_UNICODE_FLAG_NON_SPACING_MARK)))
+          {
+            State = kbts_UseTransition[Glyph->UseClass][State];
+            // @Incomplete: Remove this!!!
+            State -= 1;
+          }
           Glyph = Glyph->Next;
         }
         else
