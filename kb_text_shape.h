@@ -19889,18 +19889,15 @@ static kbts__sequence_match kbts__MatchCoverageSequence(kbts_glyph_storage *Stor
   {
     kbts__coverage *Coverage = KBTS__POINTER_OFFSET(kbts__coverage, Base, kbts__ReadU16Unaligned(&CoverageOffsets[CoverageIndex]));
 
-    if(!kbts__SkipGlyph(AtGlyph, Lookup, SkipFlags, SkipUnicodeFlags))
-    {
-      kbts__cover_glyph_result Cover = kbts__CoverGlyph(Coverage, AtGlyph->Id);
+    kbts__cover_glyph_result Cover = kbts__CoverGlyph(Coverage, AtGlyph->Id);
 
-      if(Cover.Valid)
-      {
-        CoverageIndex += 1;
-      }
-      else
-      {
-        break;
-      }
+    if(Cover.Valid && kbts__GlyphPassesLookupFilter(AtGlyph, Lookup))
+    {
+      CoverageIndex += 1;
+    }
+    else if(!kbts__SkipGlyph(AtGlyph, Lookup, SkipFlags, SkipUnicodeFlags))
+    {
+      break;
     }
 
     AtGlyph = Backward ? AtGlyph->Prev : AtGlyph->Next;
