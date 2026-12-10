@@ -19817,6 +19817,101 @@ static kbts_glyph *kbts__InsertGlyphAfter(kbts_glyph_storage *Storage, kbts_glyp
   return Result;
 }
 
+static kbts_b32 kbts__IsVariationSelector(kbts_u32 Codepoint)
+{
+  kbts_b32 Result = ((Codepoint >= 0xFE00) && (Codepoint <= 0xFE0F)) ||
+                    ((Codepoint >= 0xE0100) && (Codepoint <= 0xE01EF)) ||
+                    ((Codepoint >= 0x180B) && (Codepoint <= 0x180D)) ||
+                    (Codepoint == 0x180F);
+  return Result;
+}
+
+static kbts_u32 kbts__ReadU24BigEndian(kbts_u8 *Bytes)
+{
+  kbts_u32 Result = ((kbts_u32)Bytes[0] << 16) | ((kbts_u32)Bytes[1] << 8) | (kbts_u32)Bytes[2];
+  return Result;
+}
+
+static kbts_b32 kbts__VariationGlyphId(kbts__cmap_14 *Cmap14, kbts_u32 Codepoint, kbts_u32 Selector, kbts_u16 *GlyphId)
+{
+  kbts_b32 Result = 0;
+  char *End = (char *)Cmap14 + Cmap14->Length;
+  kbts__variation_selector *Selectors = KBTS__POINTER_AFTER(kbts__variation_selector, Cmap14);
+  kbts_un Count = Cmap14->SelectorCount;
+
+  if(Count && ((char *)(Selectors + Count) <= End))
+  {
+    while(Count > 1)
+    {
+      kbts_un HalfCount = Count / 2;
+      Selectors = (kbts__ReadU24BigEndian(Selectors[HalfCount - 1].Selector) < Selector) ? (Selectors + HalfCount) : Selectors;
+      Count -= HalfCount;
+    }
+
+    if(kbts__ReadU24BigEndian(Selectors->Selector) == Selector)
+    {
+      kbts_u32 NonDefaultUvsOffset = kbts__ByteSwap32(kbts__ReadU32Unaligned(&Selectors->NonDefaultUvsOffset));
+      kbts_u32 DefaultUvsOffset = kbts__ByteSwap32(kbts__ReadU32Unaligned(&Selectors->DefaultUvsOffset));
+
+      if(NonDefaultUvsOffset)
+      {
+        kbts__non_default_uvs *NonDefaultUvs = KBTS__POINTER_OFFSET(kbts__non_default_uvs, Cmap14, NonDefaultUvsOffset);
+        kbts__uvs_mapping *Mappings = KBTS__POINTER_AFTER(kbts__uvs_mapping, NonDefaultUvs);
+
+        if((char *)Mappings <= End)
+        {
+          kbts_un MappingCount = kbts__ByteSwap32(kbts__ReadU32Unaligned(&NonDefaultUvs->MappingCount));
+
+          if(MappingCount && ((char *)(Mappings + MappingCount) <= End))
+          {
+            while(MappingCount > 1)
+            {
+              kbts_un HalfCount = MappingCount / 2;
+              Mappings = (kbts__ReadU24BigEndian(Mappings[HalfCount - 1].UnicodeValue) < Codepoint) ? (Mappings + HalfCount) : Mappings;
+              MappingCount -= HalfCount;
+            }
+
+            if(kbts__ReadU24BigEndian(Mappings->UnicodeValue) == Codepoint)
+            {
+              *GlyphId = kbts__ByteSwap16(kbts__ReadU16Unaligned(&Mappings->GlyphId));
+              Result = 1;
+            }
+          }
+        }
+      }
+
+      if(!Result && DefaultUvsOffset)
+      {
+        kbts__default_uvs *DefaultUvs = KBTS__POINTER_OFFSET(kbts__default_uvs, Cmap14, DefaultUvsOffset);
+        kbts__unicode_range *Ranges = KBTS__POINTER_AFTER(kbts__unicode_range, DefaultUvs);
+
+        if((char *)Ranges <= End)
+        {
+          kbts_un RangeCount = kbts__ByteSwap32(kbts__ReadU32Unaligned(&DefaultUvs->RangeCount));
+
+          if(RangeCount && ((char *)(Ranges + RangeCount) <= End))
+          {
+            while(RangeCount > 1)
+            {
+              kbts_un HalfCount = RangeCount / 2;
+              Ranges = ((kbts__ReadU24BigEndian(Ranges[HalfCount - 1].Start) + Ranges[HalfCount - 1].Count) < Codepoint) ? (Ranges + HalfCount) : Ranges;
+              RangeCount -= HalfCount;
+            }
+
+            kbts_u32 Start = kbts__ReadU24BigEndian(Ranges->Start);
+            if((Codepoint >= Start) && (Codepoint <= (Start + Ranges->Count)))
+            {
+              Result = 1;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return Result;
+}
+
 static kbts_glyph *kbts__FreeGlyph(kbts_shape_scratchpad *Scratchpad, kbts_glyph_storage *Storage, kbts_glyph *Glyph)
 {
   if(Glyph == Scratchpad->LookupOnePastLastGlyph)
@@ -22566,6 +22661,23 @@ static void kbts__ExecuteOp(kbts_shape_scratchpad *Scratchpad, kbts_glyph_storag
           default:
             AboveBaseGlyph = 0;
             break;
+          }
+        }
+      }
+
+      if(Font->Cmap14)
+      {
+        KBTS__FOR_GLYPH(Storage, Glyph)
+        {
+          kbts_glyph *Next = Glyph->Next;
+          if(kbts__GlyphIsValid(Storage, Next) && kbts__IsVariationSelector(Next->Codepoint))
+          {
+            kbts_u16 VariationId = Glyph->Id;
+            if(kbts__VariationGlyphId(Font->Cmap14, Glyph->Codepoint, Next->Codepoint, &VariationId) && VariationId)
+            {
+              Glyph->Id = VariationId;
+              kbts__FreeGlyph(Scratchpad, Storage, Next);
+            }
           }
         }
       }
