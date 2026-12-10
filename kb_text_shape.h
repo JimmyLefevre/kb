@@ -19926,6 +19926,36 @@ static kbts_b32 kbts__BranchlessCompareArray16(kbts_u16 *A, kbts_u16 *B, kbts_un
   return (kbts_b32)DifferenceMask;
 }
 
+static kbts__sequence_match kbts__MatchSequence(kbts_glyph_storage *Storage, kbts__unpacked_lookup *Lookup, kbts_u32 SkipFlags, kbts_u32 SkipUnicodeFlags,
+                                                kbts_u16 *Expected, kbts_un ExpectedCount, kbts_u16 *ClassDefinition,
+                                                kbts_glyph *AtGlyph, int Backward)
+{
+  kbts_un MatchIndex = 0;
+  kbts_un GlyphCounter = 0;
+  while(kbts__GlyphIsValid(Storage, AtGlyph) && (MatchIndex < ExpectedCount))
+  {
+    kbts_un Value = ClassDefinition ? kbts__GlyphClassFromTable(ClassDefinition, AtGlyph->Id).Class : AtGlyph->Id;
+
+    if((Value == kbts__ReadU16Unaligned(&Expected[MatchIndex])) && kbts__GlyphPassesLookupFilter(AtGlyph, Lookup))
+    {
+      MatchIndex += 1;
+    }
+    else if(!kbts__SkipGlyph(AtGlyph, Lookup, SkipFlags, SkipUnicodeFlags))
+    {
+      break;
+    }
+
+    AtGlyph = Backward ? AtGlyph->Prev : AtGlyph->Next;
+    GlyphCounter += 1;
+  }
+
+  kbts__sequence_match Result = KBTS__ZERO;
+  Result.MatchCount = (kbts_u16)MatchIndex;
+  Result.MatchOrSkipCount = (kbts_u16)GlyphCounter;
+  Result.OnePastMatchGlyph = AtGlyph;
+  return Result;
+}
+
 static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *Storage, kbts__unpacked_lookup *Lookup, kbts_u16 *Base, kbts__cover_glyph_result Cover,
                                                            kbts_glyph *AtGlyph, kbts__skip_flags SkipFlags, kbts_u32 SkipUnicodeFlags)
 {
@@ -19937,6 +19967,7 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
   kbts_glyph *InputGlyph = AtGlyph->Next;
   kbts_un InputGlyphsTraversed = 1;
   kbts_glyph *BacktrackGlyph = AtGlyph->Prev;
+  kbts_b32 SkippedMatchableGlyph = 0;
 
   kbts_u16 LookupFormat = kbts__ReadU16Unaligned(Base);
   kbts_u16 Lookup_Type = Lookup->Type;
@@ -19983,6 +20014,10 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
               InputGlyphs[IdCount] = InputGlyph;
               Ids[IdCount++] = InputGlyph->Id;
             }
+            else
+            {
+              SkippedMatchableGlyph |= kbts__GlyphPassesLookupFilter(InputGlyph, Lookup);
+            }
 
             InputGlyph = InputGlyph->Next;
             InputGlyphsTraversed += 1;
@@ -20002,6 +20037,21 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
             Result.Matched = 1;
 
             break;
+          }
+          else if(SkippedMatchableGlyph && Rule_GlyphCount)
+          {
+            kbts__sequence_match InputMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, InputSequence, Rule_GlyphCount - 1, 0, AtGlyph->Next, 0);
+
+            if(InputMatch.MatchCount == Rule_GlyphCount - 1)
+            {
+              Result.Records = (kbts__sequence_lookup_record *)(InputSequence + Rule_GlyphCount - 1);
+              Result.RecordCount = kbts__ReadU16Unaligned(&Rule->SequenceLookupCount);
+              Result.InputSequenceCountIncludingSkippedGlyphs = (kbts_u16)(1 + InputMatch.MatchOrSkipCount);
+              Result.OnePastLastGlyphMatched = InputMatch.OnePastMatchGlyph;
+              Result.Matched = 1;
+
+              break;
+            }
           }
         }
       }
@@ -20051,6 +20101,10 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
               InputGlyphs[InputCount] = InputGlyph;
               InputClasses[InputCount++] = kbts__GlyphClassFromTable(ClassDefinitionBase, InputGlyph->Id).Class;
             }
+            else
+            {
+              SkippedMatchableGlyph |= kbts__GlyphPassesLookupFilter(InputGlyph, Lookup);
+            }
 
             InputGlyph = InputGlyph->Next;
             InputGlyphsTraversed += 1;
@@ -20070,6 +20124,21 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
             Result.Matched = 1;
 
             break;
+          }
+          else if(SkippedMatchableGlyph && Rule_GlyphCount)
+          {
+            kbts__sequence_match InputMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, InputSequence, Rule_GlyphCount - 1, ClassDefinitionBase, AtGlyph->Next, 0);
+
+            if(InputMatch.MatchCount == Rule_GlyphCount - 1)
+            {
+              Result.Records = (kbts__sequence_lookup_record *)(InputSequence + Rule_GlyphCount - 1);
+              Result.RecordCount = kbts__ReadU16Unaligned(&Rule->SequenceLookupCount);
+              Result.InputSequenceCountIncludingSkippedGlyphs = (kbts_u16)(1 + InputMatch.MatchOrSkipCount);
+              Result.OnePastLastGlyphMatched = InputMatch.OnePastMatchGlyph;
+              Result.Matched = 1;
+
+              break;
+            }
           }
         }
       }
@@ -20130,6 +20199,10 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
             {
               BacktrackIds[BacktrackCount++] = BacktrackGlyph->Id;
             }
+            else
+            {
+              SkippedMatchableGlyph |= kbts__GlyphPassesLookupFilter(BacktrackGlyph, Lookup);
+            }
 
             BacktrackGlyph = BacktrackGlyph->Prev;
           }
@@ -20142,6 +20215,10 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
               InputGlyphs[InputCount] = InputGlyph;
               InputOffsets[InputCount] = (kbts_u16)InputGlyphsTraversed;
               InputIds[InputCount++] = InputGlyph->Id;
+            }
+            else
+            {
+              SkippedMatchableGlyph |= kbts__GlyphPassesLookupFilter(InputGlyph, Lookup);
             }
 
             InputGlyph = InputGlyph->Next;
@@ -20164,6 +20241,25 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
             Result.Matched = 1;
 
             break;
+          }
+          else if(SkippedMatchableGlyph && Unpacked.InputCount)
+          {
+            kbts__sequence_match BacktrackMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, Unpacked.Backtrack, Unpacked.BacktrackCount, 0, AtGlyph->Prev, 1);
+            kbts__sequence_match InputMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, Unpacked.Input, Unpacked.InputCount - 1, 0, AtGlyph->Next, 0);
+            kbts__sequence_match LookaheadMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, Unpacked.Lookahead, Unpacked.LookaheadCount, 0, InputMatch.OnePastMatchGlyph, 0);
+
+            if((BacktrackMatch.MatchCount == Unpacked.BacktrackCount) &&
+               (InputMatch.MatchCount == Unpacked.InputCount - 1) &&
+               (LookaheadMatch.MatchCount == Unpacked.LookaheadCount))
+            {
+              Result.Records = Unpacked.Records;
+              Result.RecordCount = Unpacked.RecordCount;
+              Result.InputSequenceCountIncludingSkippedGlyphs = (kbts_u16)(1 + InputMatch.MatchOrSkipCount);
+              Result.OnePastLastGlyphMatched = InputMatch.OnePastMatchGlyph;
+              Result.Matched = 1;
+
+              break;
+            }
           }
         }
       }
@@ -20233,6 +20329,10 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
               kbts__glyph_class_from_table_result Class = kbts__GlyphClassFromTable(BacktrackClassDefinition, BacktrackGlyph->Id);
               BacktrackClasses[BacktrackClassCount++] = Class.Class;
             }
+            else
+            {
+              SkippedMatchableGlyph |= kbts__GlyphPassesLookupFilter(BacktrackGlyph, Lookup);
+            }
 
             BacktrackGlyph = BacktrackGlyph->Prev;
           }
@@ -20262,6 +20362,10 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
 
               InputClassCount += 1;
             }
+            else
+            {
+              SkippedMatchableGlyph |= kbts__GlyphPassesLookupFilter(InputGlyph, Lookup);
+            }
 
             InputGlyph = InputGlyph->Next;
             InputGlyphsTraversed += 1;
@@ -20284,6 +20388,26 @@ static kbts__sequence_lookup_result kbts__DoSequenceLookup(kbts_glyph_storage *S
             Result.Matched = 1;
 
             break;
+          }
+          else if(SkippedMatchableGlyph && Unpacked.InputCount)
+          {
+            kbts_u16 *LookaheadMatchClassDefinition = LookaheadClassDefinition ? LookaheadClassDefinition : InputClassDefinition;
+            kbts__sequence_match BacktrackMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, Unpacked.Backtrack, Unpacked.BacktrackCount, BacktrackClassDefinition, AtGlyph->Prev, 1);
+            kbts__sequence_match InputMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, Unpacked.Input, Unpacked.InputCount - 1, InputClassDefinition, AtGlyph->Next, 0);
+            kbts__sequence_match LookaheadMatch = kbts__MatchSequence(Storage, Lookup, SkipFlags, SkipUnicodeFlags, Unpacked.Lookahead, Unpacked.LookaheadCount, LookaheadMatchClassDefinition, InputMatch.OnePastMatchGlyph, 0);
+
+            if((BacktrackMatch.MatchCount == Unpacked.BacktrackCount) &&
+               (InputMatch.MatchCount == Unpacked.InputCount - 1) &&
+               (LookaheadMatch.MatchCount == Unpacked.LookaheadCount))
+            {
+              Result.Records = Unpacked.Records;
+              Result.RecordCount = Unpacked.RecordCount;
+              Result.InputSequenceCountIncludingSkippedGlyphs = (kbts_u16)(1 + InputMatch.MatchOrSkipCount);
+              Result.OnePastLastGlyphMatched = InputMatch.OnePastMatchGlyph;
+              Result.Matched = 1;
+
+              break;
+            }
           }
         }
       }
