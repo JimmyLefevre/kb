@@ -26420,7 +26420,12 @@ KBTS_EXPORT kbts_shape_config *kbts_CompressShapeConfig(kbts_shape_config *Confi
     kbts_un BlockCount = ((MatrixWordCount + WordsPerBlock - 1) >> KBTS__SHAPE_CONFIG_LOG2_WORDS_PER_MATRIX_BLOCK);
 
     // The matrix does not have to end on a block boundary, so the last block is deduplicated from a zero-padded copy.
-    kbts_u32 LastBlock[WordsPerBlock];
+    kbts_u32 LastBlock[WordsPerBlock] = KBTS__ZERO;
+    if(BlockCount)
+    {
+      kbts_un LastBlockFirstWord = (BlockCount - 1) << KBTS__SHAPE_CONFIG_LOG2_WORDS_PER_MATRIX_BLOCK;
+      KBTS_MEMCPY(LastBlock, Matrix + LastBlockFirstWord, (MatrixWordCount - LastBlockFirstWord) * sizeof(kbts_u32));
+    }
 
     kbts_un UniqueBlockIndexCapacity = 16;
     while(UniqueBlockIndexCapacity < BlockCount * 2)
@@ -26478,9 +26483,6 @@ KBTS_EXPORT kbts_shape_config *kbts_CompressShapeConfig(kbts_shape_config *Confi
 
     // kbts_un ScratchSize = sizeof(kbts_u32) * (Dedup.SlotCount + 2 * BlockCount);
 
-    kbts_un LastBlockFirstWord = (BlockCount - 1) << KBTS__SHAPE_CONFIG_LOG2_WORDS_PER_MATRIX_BLOCK;
-    KBTS_MEMSET(LastBlock, 0, sizeof(LastBlock));
-    KBTS_MEMCPY(LastBlock, Matrix + LastBlockFirstWord, (MatrixWordCount - LastBlockFirstWord) * sizeof(kbts_u32));
 
     kbts_un DataWordCount = (DistinctCount << KBTS__SHAPE_CONFIG_LOG2_WORDS_PER_MATRIX_BLOCK);
     kbts_un BytesPerBlockIndex = 4;
