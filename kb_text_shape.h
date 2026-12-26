@@ -13639,8 +13639,8 @@ static kbts_u8 kbts_MyanmarSyllabicTransition[KBTS_MYANMAR_SYLLABIC_CLASS_COUNT]
   /*        1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 */
   /* A */ {33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,},
   /* B */ {18,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,18,33,33,33,33,33,33,33,33,18,18,33,18,},
-  /* C */ {33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,},
-  /* D */ {33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,},
+  /* C */ {18,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,18,33,33,33,33,33,33,33,33,18,18,33,18,},
+  /* D */ {10,33,33,10,10,10,10,10,10,33,10,10,10,10,27,10,10,10,10,10,10,10,10,10,33,10,33,33,10,10,33,},
   /* E */ {19,33,33,33,33,33,33,33,33,33,33,33,33,33,33,28,33,28,19,29,33,33,33,33,33,33,33,18,19,28,18,},
   /* F */ { 2,33, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,33, 2, 2,33,},
   /* G */ { 2,33, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,33, 2, 2,33,},
@@ -25536,7 +25536,6 @@ static void kbts__EndCluster(kbts_shape_scratchpad *Scratchpad, kbts_glyph_stora
       Third->SyllabicPosition = KBTS__SYLLABIC_POSITION_AFTER_MAIN;
 
       OnePastReph = Third->Next;
-      BaseGlyph = First;
     }
 
     kbts_u64 BaseSet = KBTS__SET64((KBTS_INDIC_SYLLABIC_CLASS_CONSONANT)
@@ -25614,10 +25613,7 @@ static void kbts__EndCluster(kbts_shape_scratchpad *Scratchpad, kbts_glyph_stora
         case KBTS_INDIC_SYLLABIC_CLASS_VOWEL_BELOW:
           if(Position == KBTS__SYLLABIC_POSITION_AFTER_MAIN)
           {
-            Position = KBTS__SYLLABIC_POSITION_BELOWBASE_CONSONANT;
-          }
-          else if(Position == KBTS__SYLLABIC_POSITION_BELOWBASE_CONSONANT)
-          {
+            SectionPosition = KBTS__SYLLABIC_POSITION_BELOWBASE_CONSONANT;
             Position = SectionPosition;
           }
           break;
@@ -25628,12 +25624,14 @@ static void kbts__EndCluster(kbts_shape_scratchpad *Scratchpad, kbts_glyph_stora
             Position = KBTS__SYLLABIC_POSITION_BEFORE_SUBJOINED;
           }
           break;
-        }
 
-        if((SectionPosition == KBTS__SYLLABIC_POSITION_BELOWBASE_CONSONANT) && (Glyph->SyllabicClass == KBTS_INDIC_SYLLABIC_CLASS_VEDIC_SIGN))
-        {
-          SectionPosition = KBTS__SYLLABIC_POSITION_AFTER_SUBJOINED;
-          Position = SectionPosition;
+        default:
+          if(Position == KBTS__SYLLABIC_POSITION_BELOWBASE_CONSONANT)
+          {
+            SectionPosition = KBTS__SYLLABIC_POSITION_AFTER_SUBJOINED;
+            Position = SectionPosition;
+          }
+          break;
         }
 
         Glyph->SyllabicPosition = Position;
